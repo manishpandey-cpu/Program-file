@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Program Tracker — Service Merge Initiative</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 13px; background: #f0f2f5; color: #1a1a2e; overflow: hidden; height: 100vh; }
+
+.app-header { background: #1565c0; color: white; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; height: 46px; }
+.app-header h1 { font-size: 16px; font-weight: 600; }
+.header-right { display: flex; align-items: center; gap: 14px; }
+.header-meta { font-size: 12px; opacity: 0.8; }
+.save-status { font-size: 11px; opacity: 0.75; }
+.save-status.saving { opacity: 1; color: #90caf9; }
+.save-status.saved  { opacity: 1; color: #a5d6a7; }
+
+.toolbar { background: white; border-bottom: 1px solid #dde1e7; padding: 6px 14px; display: flex; align-items: center; gap: 6px; height: 40px; }
+.btn { padding: 4px 10px; border: 1px solid #dde1e7; background: white; border-radius: 4px; cursor: pointer; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: #374151; transition: background 0.1s; }
+.btn:hover { background: #f3f4f6; }
+.btn-primary { background: #1565c0; color: white; border-color: #1565c0; }
+.btn-primary:hover { background: #1251a3; }
+.sep { width: 1px; height: 22px; background: #dde1e7; margin: 0 2px; }
+
+.view-tabs { display: flex; border: 1px solid #dde1e7; border-radius: 5px; overflow: hidden; }
+.view-tab { padding: 4px 12px; background: white; border: none; cursor: pointer; font-size: 12px; color: #374151; }
+.view-tab.active { background: #1565c0; color: white; }
+
+.main { display: flex; height: calc(100vh - 86px); overflow: hidden; }
+
+.grid-panel { overflow: auto; border-right: 2px solid #c5cae9; flex-shrink: 0; max-width: 62vw; }
+.grid-panel.full { max-width: 100vw; flex: 1; }
+.gantt-panel { flex: 1; overflow: auto; background: white; min-width: 0; }
+
+table { border-collapse: collapse; white-space: nowrap; background: white; }
+th { background: #f8f9fb; border-bottom: 2px solid #c5cae9; border-right: 1px solid #dde1e7; padding: 6px 10px; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #6b7280; position: sticky; top: 0; z-index: 10; text-align: left; user-select: none; }
+td { border-bottom: 1px solid #edf0f3; border-right: 1px solid #edf0f3; padding: 3px 8px; height: 32px; vertical-align: middle; }
+tr:hover td { background: #f0f7ff !important; }
+tr.selected td { background: #dbeafe !important; }
+tr[data-level="0"] > td { background: #e8edf8; font-weight: 700; }
+tr[data-level="1"] > td { background: #f3f5fc; font-weight: 600; }
+
+.task-name-cell { display: flex; align-items: center; gap: 3px; min-width: 260px; max-width: 360px; }
+.indent-spacer { display: inline-block; flex-shrink: 0; }
+.toggle-btn { width: 16px; height: 16px; border: none; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 9px; color: #6b7280; flex-shrink: 0; padding: 0; }
+.toggle-btn:hover { background: #dde1e7; }
+.name-text { flex: 1; min-width: 0; }
+[contenteditable] { outline: none; cursor: text; border-radius: 2px; }
+[contenteditable]:focus { box-shadow: 0 0 0 2px #1565c0; background: white !important; padding: 1px 3px; }
+
+.status-sel { border: none; background: transparent; font-size: 12px; font-family: inherit; cursor: pointer; padding: 2px 6px; border-radius: 10px; font-weight: 500; width: 100%; }
+.st-not-started { background: #f3f4f6; color: #6b7280; }
+.st-in-progress  { background: #dbeafe; color: #1d4ed8; }
+.st-complete     { background: #d1fae5; color: #065f46; }
+.st-at-risk      { background: #fef3c7; color: #92400e; }
+.st-blocked      { background: #fee2e2; color: #991b1b; }
+
+.pct-wrap { display: flex; align-items: center; gap: 5px; }
+.pct-input { width: 38px; border: 1px solid #dde1e7; border-radius: 3px; padding: 1px 3px; font-size: 11px; text-align: right; background: transparent; }
+.pct-input:focus { outline: none; border-color: #1565c0; background: white; }
+.bar-bg { flex: 1; height: 7px; background: #e5e7eb; border-radius: 4px; overflow: hidden; min-width: 50px; }
+.bar-fill { height: 100%; background: #1565c0; border-radius: 4px; transition: width 0.2s; }
+
+/* Editable duration input */
+.dur-input { width: 54px; border: 1px solid #a5b4fc; border-radius: 3px; padding: 2px 4px; font-size: 12px; text-align: center; font-family: inherit; color: #1565c0; font-weight: 600; background: #eff6ff; cursor: text; }
+.dur-input:hover { border-color: #6366f1; background: #e0e7ff; }
+.dur-input:focus { outline: none; border-color: #1565c0; background: white; color: #1a1a2e; box-shadow: 0 0 0 2px rgba(21,101,192,0.2); }
+.dur-label { font-size: 10px; color: #6366f1; margin-left: 2px; font-weight: 600; }
+
+input[type="date"] { border: none; background: transparent; font-size: 12px; font-family: inherit; color: inherit; cursor: pointer; width: 100%; }
+input[type="date"]:focus { outline: none; }
+
+/* Weekend warning */
+.weekend-warn { font-size: 10px; color: #f59e0b; display: block; }
+
+.rn { text-align: center; color: #9ca3af; font-size: 11px; min-width: 32px; padding: 0 4px; user-select: none; }
+th.rn { min-width: 32px; }
+
+.ctx-menu { position: fixed; background: white; border: 1px solid #dde1e7; border-radius: 7px; box-shadow: 0 8px 24px rgba(0,0,0,0.13); z-index: 9999; min-width: 210px; padding: 5px 0; }
+.ctx-item { padding: 7px 16px; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 8px; color: #374151; }
+.ctx-item:hover { background: #f0f7ff; }
+.ctx-item.danger { color: #dc2626; }
+.ctx-item.danger:hover { background: #fef2f2; }
+.ctx-div { height: 1px; background: #e5e7eb; margin: 4px 0; }
+
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 8000; display: flex; align-items: center; justify-content: center; }
+.modal { background: white; border-radius: 10px; padding: 26px; width: 500px; max-width: 92vw; box-shadow: 0 20px 50px rgba(0,0,0,0.2); }
+.modal h2 { font-size: 16px; margin-bottom: 6px; }
+.modal-sub { color: #6b7280; font-size: 12.5px; margin-bottom: 16px; line-height: 1.6; }
+.col-map { background: #f8f9fb; border-radius: 6px; padding: 12px; margin-bottom: 16px; font-size: 12px; }
+.col-map code { background: #e5e7eb; padding: 1px 5px; border-radius: 3px; font-family: monospace; }
+.drop-zone { border: 2px dashed #c5cae9; border-radius: 8px; padding: 28px; text-align: center; cursor: pointer; color: #6b7280; transition: all 0.15s; }
+.drop-zone:hover, .drop-zone.drag-over { border-color: #1565c0; background: #eff6ff; color: #1565c0; }
+.drop-icon { font-size: 36px; margin-bottom: 8px; }
+.modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+.gantt-header-wrap { position: sticky; top: 0; z-index: 5; background: #f8f9fb; }
+.gantt-months { display: flex; border-bottom: 1px solid #c5cae9; }
+.gantt-month { text-align: center; font-size: 11px; font-weight: 700; color: #374151; padding: 4px 0; border-right: 1px solid #c5cae9; flex-shrink: 0; background: #f8f9fb; text-transform: uppercase; letter-spacing: 0.5px; }
+.gantt-weeks { display: flex; border-bottom: 2px solid #c5cae9; }
+.gantt-week { text-align: center; font-size: 10px; color: #9ca3af; border-right: 1px solid #e9ecef; flex-shrink: 0; padding: 2px 0; background: #f8f9fb; }
+.gantt-rows { position: relative; }
+.gantt-row { height: 32px; border-bottom: 1px solid #edf0f3; position: relative; display: flex; align-items: center; }
+.gantt-row:hover { background: #f0f7ff; }
+.gantt-row.lv0 { background: #e8edf8; }
+.gantt-row.lv1 { background: #f3f5fc; }
+.gantt-vline { position: absolute; top: 0; width: 1px; background: #e5e7eb; }
+.gantt-weekend { position: absolute; top: 0; background: rgba(0,0,0,0.03); }
+.gantt-today { position: absolute; top: 0; width: 2px; background: #ef4444; opacity: 0.7; z-index: 2; }
+.gantt-bar { position: absolute; border-radius: 4px; display: flex; align-items: center; padding: 0 5px; font-size: 10px; color: white; overflow: hidden; cursor: pointer; }
+.gantt-bar:hover { opacity: 0.85; filter: brightness(1.05); }
+.gantt-bar-progress { position: absolute; left: 0; top: 0; height: 100%; background: rgba(0,0,0,0.22); border-radius: 4px 0 0 4px; }
+.gantt-bar-label { position: relative; z-index: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.hidden { display: none !important; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: #f1f3f5; }
+::-webkit-scrollbar-thumb { background: #c1c7d0; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="app-header">
+  <h1>&#128203; Program Tracker &mdash; Service Merge Initiative</h1>
+  <div class="header-right">
+    <span class="save-status" id="saveStatus">&#10003; All changes saved</span>
+    <span class="header-meta">6-Month Program &nbsp;&middot;&nbsp; Apr 2026 &ndash; Sep 2026</span>
+  </div>
+</div>
+
+<!-- TOOLBAR -->
+<div class="toolbar">
+  <div class="view-tabs">
+    <button class="view-tab active" id="tab-grid"  onclick="setView('grid')">Grid</button>
+    <button class="view-tab"        id="tab-split" onclick="setView('split')">Split</button>
+    <button class="view-tab"        id="tab-gantt" onclick="setView('gantt')">Gantt</button>
+  </div>
+  <div class="sep"></div>
+  <button class="btn btn-primary" onclick="addRow()">+ Add Row</button>
+  <button class="btn" onclick="indentSelected()">&#8594; Indent</button>
+  <button class="btn" onclick="outdentSelected()">&#8592; Outdent</button>
+  <div class="sep"></div>
+  <button class="btn" onclick="collapseAll()">&#8863; Collapse All</button>
+  <button class="btn" onclick="expandAll()">&#8862; Expand All</button>
+  <div class="sep"></div>
+  <button class="btn" onclick="showImport()">&#8679; Import CSV</button>
+  <button class="btn" onclick="exportCSV()">&#8681; Export CSV</button>
+  <div class="sep"></div>
+  <button class="btn" onclick="exportSnapshot()" title="Download a self-contained HTML file you can share with anyone — opens in any browser, no server needed">&#128248; Share Snapshot</button>
+</div>
+
+<!-- MAIN -->
+<div class="main" id="main">
+  <div class="grid-panel" id="gridPanel">
+    <table id="gridTable">
+      <thead>
+        <tr>
+          <th class="rn">#</th>
+          <th style="min-width:290px">Task Name</th>
+          <th style="min-width:130px">Assigned To</th>
+          <th style="min-width:108px">Start Date</th>
+          <th style="min-width:108px">End Date</th>
+          <th style="min-width:90px">Duration</th>
+          <th style="min-width:128px">Status</th>
+          <th style="min-width:130px">% Complete</th>
+          <th style="min-width:110px">Predecessor</th>
+          <th style="min-width:220px">Notes</th>
+        </tr>
+      </thead>
+      <tbody id="gridBody"></tbody>
+    </table>
+  </div>
+  <div class="gantt-panel" id="ganttPanel"></div>
+</div>
+
+<!-- CONTEXT MENU -->
+<div class="ctx-menu hidden" id="ctxMenu">
+  <div class="ctx-item" onclick="ctx('insertAbove')">&#8593;&nbsp; Insert Row Above</div>
+  <div class="ctx-item" onclick="ctx('insertBelow')">&#8595;&nbsp; Insert Row Below</div>
+  <div class="ctx-div"></div>
+  <div class="ctx-item" onclick="ctx('indent')">&#8594;&nbsp; Indent</div>
+  <div class="ctx-item" onclick="ctx('outdent')">&#8592;&nbsp; Outdent</div>
+  <div class="ctx-div"></div>
+  <div class="ctx-item" onclick="ctx('duplicate')">&#10063;&nbsp; Duplicate Row</div>
+  <div class="ctx-div"></div>
+  <div class="ctx-item danger" onclick="ctx('delete')">&#128465;&nbsp; Delete Row</div>
+</div>
+
+<!-- IMPORT MODAL -->
+<div class="modal-bg hidden" id="importModal">
+  <div class="modal">
+    <h2>Import from Google Sheets / CSV</h2>
+    <p class="modal-sub">
+      In Google Sheets: <strong>File &rarr; Download &rarr; Comma Separated Values (.csv)</strong><br>
+      Upload the file below &mdash; columns are auto-detected by name.
+    </p>
+    <div class="col-map">
+      <strong>Recognized column names:</strong><br><br>
+      <code>Task Name</code> &nbsp;<code>Assigned To</code> &nbsp;<code>Start Date</code> &nbsp;<code>End Date</code><br><br>
+      <code>Status</code> &nbsp;<code>% Complete</code> &nbsp;<code>Predecessor</code> &nbsp;<code>Notes</code> &nbsp;<code>Level</code>
+    </div>
+    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileIn').click()">
+      <div class="drop-icon">&#128193;</div>
+      <div style="font-weight:600;margin-bottom:4px">Click to choose a CSV file</div>
+      <div style="font-size:11px">or drag &amp; drop your .csv here</div>
+    </div>
+    <input type="file" id="fileIn" accept=".csv,.tsv" style="display:none" onchange="handleFile(event)">
+    <div class="modal-footer">
+      <button class="btn" onclick="closeImport()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  DATA  (dummy — realistic 6-month Service Merge program)
+// ============================================================
+const DEFAULT_TASKS = [
+  { id:1,  lv:0, name:"Service Merge Program",                    owner:"Manish Pandey",  s:"2026-04-01", e:"2026-09-30", st:"In Progress",  pct:8,  pre:"",      notes:"Consolidate Services A, B, C, D into one unified platform" },
+  { id:2,  lv:1, name:"Phase 1 \u00b7 Discovery & Planning",      owner:"Manish Pandey",  s:"2026-04-01", e:"2026-04-30", st:"In Progress",  pct:35, pre:"",      notes:"" },
+  { id:3,  lv:2, name:"Audit existing services (A, B, C, D)",     owner:"Tech Lead",      s:"2026-04-01", e:"2026-04-08", st:"Complete",     pct:100,pre:"",      notes:"Document APIs, data schemas, dependencies" },
+  { id:4,  lv:2, name:"Define target architecture",               owner:"Architect",      s:"2026-04-07", e:"2026-04-16", st:"In Progress",  pct:65, pre:"3",     notes:"Unified API + shared DB schema" },
+  { id:5,  lv:2, name:"Stakeholder alignment & sign-off",         owner:"Manish Pandey",  s:"2026-04-15", e:"2026-04-20", st:"Not Started",  pct:0,  pre:"4",     notes:"Product, Eng, Infra teams" },
+  { id:6,  lv:2, name:"Detailed migration plan + rollback strat", owner:"Manish Pandey",  s:"2026-04-21", e:"2026-04-30", st:"Not Started",  pct:0,  pre:"5",     notes:"" },
+  { id:7,  lv:1, name:"Phase 2 \u00b7 Infrastructure Setup",      owner:"Infra Lead",     s:"2026-05-01", e:"2026-05-29", st:"Not Started",  pct:0,  pre:"2",     notes:"" },
+  { id:8,  lv:2, name:"Provision shared infra (K8s, RDS, Redis)", owner:"Infra Lead",     s:"2026-05-01", e:"2026-05-12", st:"Not Started",  pct:0,  pre:"6",     notes:"" },
+  { id:9,  lv:2, name:"Configure CI/CD pipelines",                owner:"DevOps",         s:"2026-05-08", e:"2026-05-19", st:"Not Started",  pct:0,  pre:"8",     notes:"GitHub Actions" },
+  { id:10, lv:2, name:"Set up monitoring & alerting",             owner:"DevOps",         s:"2026-05-15", e:"2026-05-22", st:"Not Started",  pct:0,  pre:"9",     notes:"Datadog dashboards, PagerDuty" },
+  { id:11, lv:2, name:"Security review & pen test",               owner:"Security Team",  s:"2026-05-22", e:"2026-05-29", st:"Not Started",  pct:0,  pre:"10",    notes:"Compliance checklist required" },
+  { id:12, lv:1, name:"Phase 3 \u00b7 Migration \u2014 Batch 1 (Svc A+B)", owner:"Eng Lead", s:"2026-06-01", e:"2026-06-26", st:"Not Started", pct:0, pre:"7", notes:"" },
+  { id:13, lv:2, name:"Migrate Service A endpoints",              owner:"Team Alpha",     s:"2026-06-01", e:"2026-06-12", st:"Not Started",  pct:0,  pre:"11",    notes:"REST API + gRPC" },
+  { id:14, lv:2, name:"Migrate Service B endpoints",              owner:"Team Beta",      s:"2026-06-08", e:"2026-06-19", st:"Not Started",  pct:0,  pre:"11",    notes:"Event-driven service" },
+  { id:15, lv:2, name:"Integration testing \u2014 Batch 1",       owner:"QA Lead",        s:"2026-06-19", e:"2026-06-26", st:"Not Started",  pct:0,  pre:"13,14", notes:"Regression + smoke tests" },
+  { id:16, lv:2, name:"Performance & load testing",               owner:"QA Lead",        s:"2026-06-22", e:"2026-06-26", st:"Not Started",  pct:0,  pre:"15",    notes:"Target: p95 < 200ms" },
+  { id:17, lv:1, name:"Phase 4 \u00b7 Migration \u2014 Batch 2 (Svc C+D)", owner:"Eng Lead", s:"2026-07-01", e:"2026-07-31", st:"Not Started", pct:0, pre:"12", notes:"" },
+  { id:18, lv:2, name:"Migrate Service C (Legacy SOAP \u2192 REST)",owner:"Team Gamma",   s:"2026-07-01", e:"2026-07-15", st:"Not Started",  pct:0,  pre:"16",    notes:"" },
+  { id:19, lv:2, name:"Migrate Service D (Auth service)",         owner:"Team Delta",     s:"2026-07-08", e:"2026-07-18", st:"Not Started",  pct:0,  pre:"16",    notes:"SSO + OAuth flows" },
+  { id:20, lv:2, name:"Integration testing \u2014 Batch 2",       owner:"QA Lead",        s:"2026-07-20", e:"2026-07-25", st:"Not Started",  pct:0,  pre:"18,19", notes:"" },
+  { id:21, lv:2, name:"End-to-end system testing",                owner:"QA Lead",        s:"2026-07-27", e:"2026-07-31", st:"Not Started",  pct:0,  pre:"20",    notes:"Full user journey coverage" },
+  { id:22, lv:1, name:"Phase 5 \u00b7 Data Migration & Validation", owner:"Data Lead",   s:"2026-08-03", e:"2026-08-28", st:"Not Started",  pct:0,  pre:"17",    notes:"" },
+  { id:23, lv:2, name:"Data audit & schema mapping",              owner:"Data Lead",      s:"2026-08-03", e:"2026-08-07", st:"Not Started",  pct:0,  pre:"21",    notes:"Source \u2192 target mapping doc" },
+  { id:24, lv:2, name:"Build migration scripts (Python+Airflow)", owner:"Data Eng",       s:"2026-08-10", e:"2026-08-19", st:"Not Started",  pct:0,  pre:"23",    notes:"" },
+  { id:25, lv:2, name:"Dry-run migration on staging (3 runs)",    owner:"Data Eng",       s:"2026-08-17", e:"2026-08-21", st:"Not Started",  pct:0,  pre:"24",    notes:"" },
+  { id:26, lv:2, name:"Data validation & reconciliation",         owner:"Data Lead",      s:"2026-08-21", e:"2026-08-27", st:"Not Started",  pct:0,  pre:"25",    notes:"Row counts, checksums, spot-checks" },
+  { id:27, lv:2, name:"Finalize rollback plan",                   owner:"Manish Pandey",  s:"2026-08-26", e:"2026-08-28", st:"Not Started",  pct:0,  pre:"26",    notes:"" },
+  { id:28, lv:1, name:"Phase 6 \u00b7 Go-Live & Stabilization",   owner:"Manish Pandey",  s:"2026-09-01", e:"2026-09-30", st:"Not Started",  pct:0,  pre:"22",    notes:"" },
+  { id:29, lv:2, name:"Cutover runbook & war-room setup",         owner:"Manish Pandey",  s:"2026-09-01", e:"2026-09-07", st:"Not Started",  pct:0,  pre:"27",    notes:"Step-by-step cutover guide" },
+  { id:30, lv:2, name:"Prod data migration execution",            owner:"Data Eng",       s:"2026-09-08", e:"2026-09-09", st:"Not Started",  pct:0,  pre:"29",    notes:"Planned maintenance window" },
+  { id:31, lv:2, name:"Go-live traffic cutover",                  owner:"Eng Lead",       s:"2026-09-10", e:"2026-09-10", st:"Not Started",  pct:0,  pre:"30",    notes:"Switch traffic to unified service" },
+  { id:32, lv:2, name:"Hypercare & 24/7 on-call (2 weeks)",       owner:"All Teams",      s:"2026-09-11", e:"2026-09-25", st:"Not Started",  pct:0,  pre:"31",    notes:"" },
+  { id:33, lv:2, name:"Decommission old services",                owner:"Infra Lead",     s:"2026-09-21", e:"2026-09-25", st:"Not Started",  pct:0,  pre:"32",    notes:"After traffic confirmed stable" },
+  { id:34, lv:2, name:"Post-mortem & runbook archival",           owner:"Manish Pandey",  s:"2026-09-28", e:"2026-09-30", st:"Not Started",  pct:0,  pre:"33",    notes:"Lessons learned doc" },
+];
+
+let tasks     = [];
+let nextId    = 35;
+let selId     = null;
+let ctxId     = null;
+let collapsed = new Set();
+let view      = 'split';
+
+// Gantt config
+const PROG_S     = new Date("2026-04-01T00:00:00");
+const TOTAL_D    = 183;
+const DPX        = 5;
+const GANTT_W    = TOTAL_D * DPX;
+const MONTH_DAYS = [30,31,30,31,31,30];
+const MONTH_NAMES= ["Apr","May","Jun","Jul","Aug","Sep"];
+
+// ============================================================
+//  WEEKEND / BUSINESS DAY UTILS
+// ============================================================
+function pd(s){ return s ? new Date(s+"T00:00:00") : null; }
+function fmt(d){ if(!d) return ''; return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function isWE(d){ return d.getDay()===0||d.getDay()===6; }
+
+/** Shift date to next Monday if it falls on weekend */
+function toMonday(d){
+  const r=new Date(d);
+  if(r.getDay()===6) r.setDate(r.getDate()+2);
+  else if(r.getDay()===0) r.setDate(r.getDate()+1);
+  return r;
+}
+
+
+/** Count business days between two date strings (inclusive) */
+function bizDays(s,e){
+  const a=pd(s),b=pd(e);
+  if(!a||!b) return 0;
+  let n=0, d=new Date(a);
+  while(d<=b){ if(!isWE(d)) n++; d.setDate(d.getDate()+1); }
+  return n;
+}
+
+/** Return end date string = startStr + n business days */
+function addBizDays(startStr, n){
+  let d=pd(startStr); if(!d||n<=0) return startStr||'';
+  while(isWE(d)) d.setDate(d.getDate()+1); // start on biz day
+  let count=1;
+  while(count<n){ d.setDate(d.getDate()+1); if(!isWE(d)) count++; }
+  return fmt(d);
+}
+
+/** Calendar days from PROG_S to date s */
+function daysFrom(s){ const d=pd(s); if(!d) return 0; return Math.max(0,Math.ceil((d-PROG_S)/86400000)); }
+
+/** Calendar days between two dates (for Gantt bar width) */
+function calDays(s,e){ const a=pd(s),b=pd(e); if(!a||!b) return 0; return Math.max(0,Math.ceil((b-a)/86400000)+1); }
+
+// ============================================================
+//  STATUS
+// ============================================================
+const ST_CLASS = { "Not Started":"st-not-started","In Progress":"st-in-progress","Complete":"st-complete","At Risk":"st-at-risk","Blocked":"st-blocked" };
+const ST_OPTS  = Object.keys(ST_CLASS);
+
+// ============================================================
+//  PREDECESSOR HELPERS  (store IDs, display row numbers)
+// ============================================================
+// Convert array of stable task IDs → display string of current row numbers
+// e.g. [5, 6] (ids) → "5, 6" (row numbers shown to user)
+function preIdsToDisplay(preIds){
+  if(!preIds||!preIds.length) return '';
+  return preIds
+    .map(id=>{ const i=taskIdx(id); return i>=0?i+1:null; })
+    .filter(n=>n!==null)
+    .join(', ');
+}
+
+// Convert user-typed row numbers → array of stable task IDs
+// e.g. "5, 6" (user input) → [id_of_row5, id_of_row6]
+function preDisplayToIds(str){
+  if(!str||!str.trim()) return [];
+  return str.split(',')
+    .map(s=>parseInt(s.trim()))
+    .filter(n=>!isNaN(n)&&n>=1&&n<=tasks.length)
+    .map(rowNum=>tasks[rowNum-1]?.id)
+    .filter(id=>id!==undefined);
+}
+
+// One-time migration: convert old `pre` (row-number string) → `preIds` (ID array)
+// Safe to run on already-migrated data (skips tasks that already have preIds)
+function migratePreToIds(taskList){
+  taskList.forEach(t=>{
+    if(t.preIds) return; // already migrated
+    if(t.pre&&t.pre.trim()){
+      t.preIds=t.pre.split(',')
+        .map(s=>parseInt(s.trim()))
+        .filter(n=>!isNaN(n)&&n>=1&&n<=taskList.length)
+        .map(rowNum=>taskList[rowNum-1]?.id)
+        .filter(id=>id!==undefined);
+    } else {
+      t.preIds=[];
+    }
+  });
+}
+
+// Predecessor cell: displays row numbers, stores stable IDs
+function mkPreCell(task){
+  const td=mk('td'); td.style.maxWidth='100px';
+  const s=mk('span'); s.contentEditable=true;
+  const ph='e.g. 3 or 5,6';
+  function refresh(){
+    const disp=preIdsToDisplay(task.preIds);
+    s.textContent=disp||ph;
+    s.style.color=disp?'':'#9ca3af';
+  }
+  refresh();
+  s.onfocus=()=>{ s.textContent=preIdsToDisplay(task.preIds); s.style.color=''; };
+  s.onblur=()=>{ task.preIds=preDisplayToIds(s.textContent.trim()); refresh(); scheduleAutoSave(); };
+  s.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault();s.blur();} });
+  td.appendChild(s); return td;
+}
+
+// ============================================================
+//  PERSIST  (localStorage + disk via /save)
+// ============================================================
+let saveTimer=null;
+
+function scheduleAutoSave(){
+  setSaveStatus('saving');
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(doAutoSave, 1200);
+}
+
+function doAutoSave(){
+  // 1. localStorage (instant, always works)
+  localStorage.setItem('pt_tasks', JSON.stringify(tasks));
+  localStorage.setItem('pt_nextId', String(nextId));
+  // 2. POST to server → writes program-data.csv on disk
+  fetch('/save', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({tasks})
+  }).then(()=>setSaveStatus('saved')).catch(()=>setSaveStatus('saved'));
+}
+
+function setSaveStatus(state){
+  const el=document.getElementById('saveStatus');
+  if(state==='saving'){ el.textContent='\u23f3 Saving\u2026'; el.className='save-status saving'; }
+  else { el.textContent='\u2713 All changes saved'; el.className='save-status saved'; }
+}
+
+function loadFromStorage(){
+  const raw=localStorage.getItem('pt_tasks');
+  if(raw){
+    try{
+      const loaded=JSON.parse(raw);
+      if(loaded&&loaded.length>0){
+        tasks=loaded;
+        const nid=localStorage.getItem('pt_nextId');
+        nextId=nid?parseInt(nid):Math.max(...tasks.map(t=>t.id))+1;
+        migratePreToIds(tasks); // safe no-op if already migrated
+        return;
+      }
+    }catch(e){}
+  }
+  // Fallback to default data
+  tasks=DEFAULT_TASKS.map(t=>({...t}));
+  migratePreToIds(tasks); // convert initial pre:"6" strings → preIds:[id]
+  nextId=35;
+}
+
+// ============================================================
+//  VIEW
+// ============================================================
+function setView(v){
+  view=v;
+  ['grid','split','gantt'].forEach(n=>document.getElementById('tab-'+n).classList.toggle('active',n===v));
+  const gp=document.getElementById('gridPanel'), gn=document.getElementById('ganttPanel');
+  if(v==='grid'){ gp.classList.add('full'); gp.style.display=''; gn.style.display='none'; }
+  else if(v==='gantt'){ gp.style.display='none'; gp.classList.remove('full'); gn.style.display=''; }
+  else { gp.style.display=''; gp.classList.remove('full'); gn.style.display=''; }
+  render();
+}
+
+// ============================================================
+//  VISIBLE TASKS (respects collapse)
+// ============================================================
+function getVisible(){
+  const out=[]; let skipLv=-1;
+  tasks.forEach(t=>{
+    if(skipLv>=0&&t.lv>skipLv) return;
+    skipLv=-1; out.push(t);
+    if(collapsed.has(t.id)&&t.lv<2) skipLv=t.lv;
+  });
+  return out;
+}
+function taskIdx(id){ return tasks.findIndex(t=>t.id===id); }
+
+// ============================================================
+//  RENDER
+// ============================================================
+function render(){ renderGrid(); renderGantt(); bindScroll(); }
+
+function renderGrid(){
+  const tbody=document.getElementById('gridBody');
+  tbody.innerHTML='';
+  getVisible().forEach(task=>{
+    const rowNum=taskIdx(task.id)+1;
+    const isCol=collapsed.has(task.id);
+
+    const tr=document.createElement('tr');
+    tr.dataset.id=task.id; tr.dataset.level=task.lv;
+    if(task.id===selId) tr.classList.add('selected');
+    tr.addEventListener('click',e=>{ if(!e.target.classList.contains('toggle-btn')) selectRow(task.id); });
+    tr.addEventListener('contextmenu',e=>{ e.preventDefault(); selectRow(task.id); showCtx(e.clientX,e.clientY,task.id); });
+
+    // Row #
+    const tdN=mk('td','rn'); tdN.textContent=rowNum; tr.appendChild(tdN);
+
+    // Task Name
+    const tdName=mk('td');
+    const wrap=mk('div','task-name-cell');
+    const sp=mk('span','indent-spacer'); sp.style.width=(task.lv*18)+'px'; wrap.appendChild(sp);
+    if(task.lv<2){
+      const tog=document.createElement('button');
+      tog.className='toggle-btn'; tog.textContent=isCol?'\u25b6':'\u25bc';
+      tog.onclick=e=>{e.stopPropagation();toggleCollapse(task.id);}; wrap.appendChild(tog);
+    } else {
+      const dot=mk('span'); dot.style.cssText='width:14px;display:inline-block;text-align:center;color:#c5cae9;font-size:9px;flex-shrink:0;'; dot.textContent='\u2022'; wrap.appendChild(dot);
+    }
+    const nameEl=mk('span','name-text'); nameEl.contentEditable=true; nameEl.textContent=task.name;
+    nameEl.addEventListener('blur',()=>{ task.name=nameEl.textContent.trim()||task.name; renderGantt(); scheduleAutoSave(); });
+    nameEl.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault();nameEl.blur();} });
+    wrap.appendChild(nameEl); tdName.appendChild(wrap); tr.appendChild(tdName);
+
+    // Owner
+    tr.appendChild(mkEdit(task,'owner'));
+    // Start Date
+    tr.appendChild(mkDate(task,'s','start'));
+    // End Date
+    tr.appendChild(mkDate(task,'e','end'));
+    // Duration (editable, business days)
+    tr.appendChild(mkDurCell(task));
+    // Status
+    const tdSt=mk('td');
+    const sel=document.createElement('select'); sel.className='status-sel '+ST_CLASS[task.st];
+    ST_OPTS.forEach(o=>{ const op=document.createElement('option'); op.value=o; op.textContent=o; if(o===task.st) op.selected=true; sel.appendChild(op); });
+    sel.addEventListener('change',()=>{ task.st=sel.value; sel.className='status-sel '+ST_CLASS[sel.value]; scheduleAutoSave(); });
+    tdSt.appendChild(sel); tr.appendChild(tdSt);
+    // % Complete
+    const tdP=mk('td');
+    const pw=mk('div','pct-wrap');
+    const pi=document.createElement('input'); pi.type='number'; pi.min=0; pi.max=100; pi.value=task.pct; pi.className='pct-input';
+    const bb=mk('div','bar-bg'); const bf=mk('div','bar-fill'); bf.style.width=task.pct+'%'; bb.appendChild(bf);
+    pi.addEventListener('change',()=>{ task.pct=Math.min(100,Math.max(0,parseInt(pi.value)||0)); bf.style.width=task.pct+'%'; scheduleAutoSave(); });
+    pw.appendChild(pi); pw.appendChild(bb); tdP.appendChild(pw); tr.appendChild(tdP);
+    // Predecessor
+    tr.appendChild(mkPreCell(task));
+    // Notes
+    tr.appendChild(mkEdit(task,'notes','220px'));
+
+    tbody.appendChild(tr);
+  });
+}
+
+function mk(tag,cls=''){ const el=document.createElement(tag); if(cls) el.className=cls; return el; }
+
+function mkEdit(task,field,maxW='',ph=''){
+  const td=mk('td'); if(maxW) td.style.maxWidth=maxW;
+  const s=mk('span'); s.contentEditable=true;
+  s.textContent=task[field]||(ph?ph:'');
+  s.style.color=(!task[field]&&ph)?'#9ca3af':'';
+  s.onfocus=()=>{ if(!task[field]&&ph&&s.textContent===ph){s.textContent='';} s.style.color=''; };
+  s.onblur=()=>{
+    task[field]=s.textContent.trim();
+    if(!task[field]&&ph){ s.textContent=ph; s.style.color='#9ca3af'; }
+    scheduleAutoSave();
+  };
+  s.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault();s.blur();} });
+  td.appendChild(s); return td;
+}
+
+function mkDate(task, field, role){
+  const td=mk('td');
+  const inp=document.createElement('input'); inp.type='date'; inp.value=task[field]||'';
+  inp.addEventListener('change',()=>{
+    let d=pd(inp.value);
+    if(d){
+      // Auto-shift weekends
+      d = toMonday(d);
+      task[field]=fmt(d);
+      inp.value=task[field];
+    } else {
+      task[field]=inp.value;
+    }
+    render();
+    scheduleAutoSave();
+  });
+  td.appendChild(inp); return td;
+}
+
+function mkDurCell(task){
+  const td=mk('td'); td.style.textAlign='center';
+  const wrap=mk('div'); wrap.style.cssText='display:flex;align-items:center;justify-content:center;gap:3px;';
+  const inp=document.createElement('input');
+  inp.type='number'; inp.min=1; inp.value=bizDays(task.s,task.e)||''; inp.className='dur-input';
+  inp.title='Business days (excl. weekends). Edit and press Enter or Tab to apply.';
+
+  // --- FIX: re-entrancy guard so blur/change cascade never double-fires ---
+  let applying=false;
+  function applyDuration(){
+    if(applying) return;                          // block re-entrant calls
+    const n=parseInt(inp.value);
+    const cur=bizDays(task.s,task.e);
+    if(!n||n<=0){ inp.value=cur||''; return; }   // invalid → reset
+    if(n===cur) return;                           // nothing changed → skip
+    applying=true;
+    task.e=addBizDays(task.s,n);
+    inp.value=n;                                  // keep input stable
+    // Surgically update the end-date cell in this row — no full render()
+    // so Tab/Enter never destroy focus or trigger blur cascade
+    const row=inp.closest('tr');
+    if(row){
+      const dateInps=row.querySelectorAll('input[type="date"]');
+      if(dateInps[1]) dateInps[1].value=task.e;  // index 1 = End Date
+    }
+    renderGantt();       // update bars only
+    scheduleAutoSave();
+    applying=false;
+  }
+
+  // Enter: apply immediately, keep focus in cell
+  inp.addEventListener('keydown', e=>{
+    if(e.key==='Enter'){ e.preventDefault(); applyDuration(); }
+    // Tab: let browser move focus naturally; blur below will apply
+  });
+  // blur covers Tab-away, click-away — no 'change' listener needed
+  // (change = value-changed + blur, which would double-fire applyDuration)
+  inp.addEventListener('blur', applyDuration);
+
+  const lbl=mk('span','dur-label'); lbl.textContent='d';
+  wrap.appendChild(inp); wrap.appendChild(lbl);
+  td.appendChild(wrap); return td;
+}
+
+// ============================================================
+//  GANTT
+// ============================================================
+function renderGantt(){
+  const panel=document.getElementById('ganttPanel');
+  if(panel.style.display==='none') return;
+  const vis=getVisible();
+  const today=new Date();
+  const todayOff=Math.ceil((today-PROG_S)/86400000);
+  const inRange=todayOff>=0&&todayOff<=TOTAL_D;
+  const totalH=vis.length*32;
+
+  let mHtml='', wHtml='';
+  MONTH_NAMES.forEach((m,i)=>{ mHtml+=`<div class="gantt-month" style="width:${MONTH_DAYS[i]*DPX}px">${m} 2026</div>`; });
+  MONTH_DAYS.forEach(md=>{ for(let w=1;w<=md;w+=7) wHtml+=`<div class="gantt-week" style="width:${Math.min(7,md-w+1)*DPX}px">W${Math.ceil(w/7)}</div>`; });
+
+  // Weekend shading + month lines
+  let overlays='';
+  let calOff=0;
+  MONTH_DAYS.forEach((md,mi)=>{
+    // month line
+    overlays+=`<div class="gantt-vline" style="left:${calOff*DPX}px;height:${totalH}px"></div>`;
+    // weekend shading within this month
+    for(let day=0;day<md;day++){
+      const d=new Date(PROG_S); d.setDate(d.getDate()+calOff+day);
+      if(isWE(d)) overlays+=`<div class="gantt-weekend" style="left:${(calOff+day)*DPX}px;width:${DPX}px;height:${totalH}px"></div>`;
+    }
+    calOff+=md;
+  });
+  const tl=inRange?`<div class="gantt-today" style="left:${todayOff*DPX}px;height:${totalH}px"></div>`:'';
+
+  const COLORS=['#1565c0','#7c3aed','#059669'];
+  let rows='';
+  vis.forEach(task=>{
+    const bOff=daysFrom(task.s), bDur=calDays(task.s,task.e);
+    const bL=bOff*DPX, bW=Math.max(4,bDur*DPX);
+    const bH=task.lv===0?22:task.lv===1?18:14;
+    const bT=Math.floor((32-bH)/2);
+    const col=COLORS[Math.min(task.lv,2)];
+    const progW=Math.floor(bW*task.pct/100);
+    const label=task.lv<2?task.name:'';
+    const biz=bizDays(task.s,task.e);
+    const tip=`${task.name} | ${task.s} → ${task.e} | ${biz} biz days | ${task.pct}% done`;
+    const bar=task.s&&task.e?`<div class="gantt-bar" style="left:${bL}px;top:${bT}px;width:${bW}px;height:${bH}px;background:${col}" title="${tip}"><div class="gantt-bar-progress" style="width:${progW}px"></div><span class="gantt-bar-label" style="max-width:${bW-10}px">${label}</span></div>`:'';
+    rows+=`<div class="gantt-row lv${task.lv}" data-id="${task.id}">${bar}</div>`;
+  });
+
+  panel.innerHTML=`<div style="width:${GANTT_W}px;min-height:100%"><div class="gantt-header-wrap"><div class="gantt-months" style="width:${GANTT_W}px">${mHtml}</div><div class="gantt-weeks" style="width:${GANTT_W}px">${wHtml}</div></div><div class="gantt-rows" style="position:relative;width:${GANTT_W}px">${overlays}${tl}${rows}</div></div>`;
+}
+
+// ============================================================
+//  SCROLL SYNC
+// ============================================================
+let syncing=false;
+function bindScroll(){
+  const gp=document.getElementById('gridPanel'), gn=document.getElementById('ganttPanel');
+  gp.onscroll=()=>{ if(!syncing){syncing=true;gn.scrollTop=gp.scrollTop;setTimeout(()=>syncing=false,0);} };
+  gn.onscroll=()=>{ if(!syncing){syncing=true;gp.scrollTop=gn.scrollTop;setTimeout(()=>syncing=false,0);} };
+}
+
+// ============================================================
+//  SELECTION & COLLAPSE
+// ============================================================
+function selectRow(id){ selId=id; document.querySelectorAll('#gridBody tr').forEach(tr=>tr.classList.toggle('selected',+tr.dataset.id===id)); }
+function toggleCollapse(id){ collapsed.has(id)?collapsed.delete(id):collapsed.add(id); render(); }
+function collapseAll(){ tasks.filter(t=>t.lv<2).forEach(t=>collapsed.add(t.id)); render(); }
+function expandAll(){ collapsed.clear(); render(); }
+
+// ============================================================
+//  ROW OPERATIONS
+// ============================================================
+function newTask(lv){ return {id:nextId++,lv,name:"New Task",owner:"",s:"",e:"",st:"Not Started",pct:0,preIds:[],notes:""}; }
+
+function addRow(){ const t=newTask(2); tasks.push(t); selId=t.id; render(); focusName(t.id); scheduleAutoSave(); }
+
+function insertAt(idx,above){
+  const t=newTask(tasks[idx].lv);
+  tasks.splice(above?idx:idx+1,0,t); selId=t.id; render(); focusName(t.id); scheduleAutoSave();
+}
+
+function deleteTask(id){ const i=taskIdx(id); if(i<0) return; tasks.splice(i,1); selId=null; render(); scheduleAutoSave(); }
+function indentTask(id){ const t=tasks.find(x=>x.id===id); if(t&&t.lv<2){t.lv++;render();scheduleAutoSave();} }
+function outdentTask(id){ const t=tasks.find(x=>x.id===id); if(t&&t.lv>0){t.lv--;render();scheduleAutoSave();} }
+function indentSelected(){ if(selId) indentTask(selId); }
+function outdentSelected(){ if(selId) outdentTask(selId); }
+
+function focusName(id){ setTimeout(()=>{ const row=document.querySelector(`tr[data-id="${id}"]`); if(row){ const s=row.querySelector('.name-text'); if(s){s.focus();document.execCommand('selectAll',false,null);} } },40); }
+
+// ============================================================
+//  CONTEXT MENU
+// ============================================================
+function showCtx(x,y,id){
+  ctxId=id;
+  const m=document.getElementById('ctxMenu');
+  m.classList.remove('hidden');
+  m.style.left=Math.min(x,window.innerWidth-220)+'px';
+  m.style.top=Math.min(y,window.innerHeight-240)+'px';
+}
+function hideCtx(){ document.getElementById('ctxMenu').classList.add('hidden'); }
+document.addEventListener('click',e=>{ if(!e.target.closest('.ctx-menu')) hideCtx(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') hideCtx(); });
+
+function ctx(action){
+  hideCtx();
+  const i=taskIdx(ctxId);
+  if(action==='insertAbove') insertAt(i,true);
+  else if(action==='insertBelow') insertAt(i,false);
+  else if(action==='indent') indentTask(ctxId);
+  else if(action==='outdent') outdentTask(ctxId);
+  else if(action==='duplicate'){ const c={...tasks[i],id:nextId++,name:tasks[i].name+' (copy)'}; tasks.splice(i+1,0,c); render(); scheduleAutoSave(); }
+  else if(action==='delete'){ if(confirm('Delete this row?')) deleteTask(ctxId); }
+}
+
+// ============================================================
+//  IMPORT
+// ============================================================
+function showImport(){ document.getElementById('importModal').classList.remove('hidden'); }
+function closeImport(){ document.getElementById('importModal').classList.add('hidden'); document.getElementById('fileIn').value=''; }
+
+const dz=document.getElementById('dropZone');
+dz.addEventListener('dragover',e=>{ e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
+dz.addEventListener('drop',e=>{ e.preventDefault(); dz.classList.remove('drag-over'); handleFile({target:{files:e.dataTransfer.files}}); });
+
+function handleFile(ev){ const f=ev.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=e=>{ try{ doImport(e.target.result); closeImport(); }catch(err){ alert('Import error: '+err.message); } }; r.readAsText(f); }
+
+function doImport(csv){
+  const lines=csv.trim().split(/\r?\n/); if(lines.length<2) throw new Error('Need header + at least one row');
+  const hdrs=parseRow(lines[0]).map(h=>h.toLowerCase().replace(/[^a-z0-9]/g,''));
+  function col(...names){ for(const n of names){ const i=hdrs.indexOf(n); if(i>=0) return i; } return -1; }
+  const nameI=col('taskname','name','task','title');
+  const ownerI=col('assignedto','owner','assignee','responsible');
+  const sI=col('startdate','start','begin');
+  const eI=col('enddate','end','finish','duedate','due');
+  const stI=col('status');
+  const pctI=col('complete','percentcomplete','pct','progress','completion');
+  const preI=col('predecessor','predecessors','dependson','dependency');
+  const notI=col('notes','note','description','comments');
+  const lvI=col('level','indent','hierarchy');
+  if(nameI<0) throw new Error('Cannot find a "Task Name" column.');
+  const imp=[];
+  for(let i=1;i<lines.length;i++){
+    const cols=parseRow(lines[i]);
+    const rawName=(cols[nameI]||'').trim(); if(!rawName) continue;
+    let lv=2;
+    if(lvI>=0) lv=Math.min(2,Math.max(0,parseInt(cols[lvI])||2));
+    else { const lead=(cols[nameI].match(/^(\s+)/)||[''])[0].length; lv=lead>=4?2:lead>=2?1:0; }
+    const pct=Math.min(100,Math.max(0,parseInt((cols[pctI]||'').replace('%',''))||0));
+    const stRaw=(cols[stI]||'').trim();
+    const st=ST_OPTS.find(s=>s.toLowerCase()===stRaw.toLowerCase())||'Not Started';
+    let startD=normDate((cols[sI]||'').trim()), endD=normDate((cols[eI]||'').trim());
+    // Apply weekend shifting on import too
+    if(startD){ const d=pd(startD); if(d) startD=fmt(toMonday(d)); }
+    if(endD)  { const d=pd(endD);   if(d) endD=fmt(toFriday(d));   }
+    imp.push({id:nextId++,lv,name:rawName,owner:(cols[ownerI]||'').trim(),s:startD,e:endD,st,pct,pre:(cols[preI]||'').trim(),preIds:[],notes:(cols[notI]||'').trim()});
+  }
+  if(!imp.length) throw new Error('No valid rows found.');
+  if(!confirm(`Import ${imp.length} tasks? This replaces current data.`)) return;
+  migratePreToIds(imp); // convert CSV row-number strings → stable task IDs
+  tasks=imp; selId=null; collapsed.clear(); render(); scheduleAutoSave();
+  alert('\u2705 Imported '+imp.length+' tasks successfully!');
+}
+
+function parseRow(line){
+  const out=[]; let inQ=false,cur='';
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==='"'&&line[i+1]==='"'){cur+='"';i++;}
+    else if(c==='"'){inQ=!inQ;}
+    else if((c===','||c==='\t')&&!inQ){out.push(cur);cur='';}
+    else cur+=c;
+  }
+  out.push(cur); return out;
+}
+
+function normDate(s){
+  if(!s) return '';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m=s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  return m?`${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`:s;
+}
+
+// ============================================================
+//  EXPORT
+// ============================================================
+function exportCSV(){
+  const hdr=['Row #','Task Name','Level','Assigned To','Start Date','End Date','Duration (biz days)','Status','% Complete','Predecessor','Notes'];
+  const rows=[hdr];
+  tasks.forEach((t,i)=>rows.push([i+1,t.name,t.lv,t.owner,t.s,t.e,bizDays(t.s,t.e),t.st,t.pct,preIdsToDisplay(t.preIds),t.notes]));
+  const csv=rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='service-merge-tracker.csv'; a.click();
+}
+
+// ============================================================
+//  SNAPSHOT EXPORT  (self-contained HTML, no server needed)
+// ============================================================
+function exportSnapshot(){
+  fetch('/')
+    .then(r=>r.text())
+    .then(src=>{
+      const now   = new Date();
+      const label = now.toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+      const stamp = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+
+      // 1. Replace DEFAULT_TASKS array with current live data
+      const arrayRx = /const DEFAULT_TASKS\s*=\s*\[[\s\S]*?\n\];/;
+      if(!arrayRx.test(src)){ alert('Snapshot failed: could not locate task data in source.'); return; }
+      const frozenJson = JSON.stringify(tasks.map(t=>({...t})));
+      let out = src.replace(arrayRx, 'const DEFAULT_TASKS='+frozenJson+';');
+
+      // 2. Force loadFromStorage to always load the frozen DEFAULT_TASKS (skip localStorage)
+      out = out.replace(
+        "const raw=localStorage.getItem('pt_tasks');",
+        "const raw=null;/*snapshot*/"
+      );
+      // Update hardcoded nextId fallback to match current state
+      out = out.replace('nextId=35;', 'nextId='+nextId+';');
+
+      // 3. Silence server /save (no backend in a shared file)
+      out = out.replace("fetch('/save',", "Promise.resolve();//fetch('/save',");
+
+      // 4. Inject read-only CSS
+      const roCss =
+        '[data-ro] [contenteditable]{pointer-events:none;cursor:default;}' +
+        '[data-ro] input,[data-ro] select{pointer-events:none;}' +
+        '[data-ro] .btn:not(.view-tab){opacity:0.35;pointer-events:none;}' +
+        '[data-ro] .view-tab{pointer-events:auto;opacity:1;}' +
+        '.snap-banner{background:#e3f2fd;color:#0d47a1;padding:6px 18px;font-size:12px;' +
+        'font-weight:500;text-align:center;border-bottom:1px solid #90caf9;}';
+      out = out.replace('</style>', roCss+'</style>');
+
+      // 5. Mark body read-only + prepend snapshot banner
+      out = out.replace('<body>', '<body data-ro>');
+      out = out.replace(
+        '<div class="app-header"',
+        '<div class="snap-banner">&#128248;&nbsp; Read-only snapshot &nbsp;&bull;&nbsp; Exported '+label+
+        ' &nbsp;&bull;&nbsp; Grid &amp; Gantt views are still interactive</div>\n<div class="app-header"'
+      );
+
+      // 6. Download
+      const blob = new Blob([out], {type:'text/html;charset=utf-8'});
+      const a    = document.createElement('a');
+      a.href     = URL.createObjectURL(blob);
+      a.download = 'service-merge-tracker-'+stamp+'.html';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    })
+    .catch(e=>alert('Snapshot export failed. Make sure the server is running.\n'+e));
+}
+
+// ============================================================
+//  INIT
+// ============================================================
+loadFromStorage();
+setView('split');
+// Trigger an initial save to write program-data.csv on first load
+setTimeout(doAutoSave, 800);
+</script>
+</body>
+</html>
